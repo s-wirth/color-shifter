@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Dark Mode Toggle",
+  "version": "1.0",
+  "description": "Toggle dark mode on any website",
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Toggle Dark Mode"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "css": ["dark-mode.css"]
+    }
+  ]
+}
