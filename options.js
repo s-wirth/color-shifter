@@ -81,12 +81,25 @@ function applySettingsToUI() {
   setColorPicker('colorLink', colors.link);
   setColorPicker('colorAccent', colors.accent);
 
+  // Apply theme to settings page
+  applyThemeToPage(colors);
+
   // Hide save theme row initially
   updateSaveThemeVisibility();
 
   // Render lists
   renderDisabledSites();
   renderExceptions();
+}
+
+// Apply current theme colors to the settings page itself
+function applyThemeToPage(colors) {
+  const root = document.documentElement;
+  root.style.setProperty('--bg-dark', colors.bgDark);
+  root.style.setProperty('--bg-light', colors.bgLight);
+  root.style.setProperty('--text', colors.text);
+  root.style.setProperty('--link', colors.link);
+  root.style.setProperty('--accent', colors.accent);
 }
 
 // Rebuild theme dropdown to include custom themes
@@ -249,6 +262,7 @@ document.getElementById('colorTheme').addEventListener('change', function() {
     const colorKey = key === 'bgdark' ? 'bgDark' : key === 'bglight' ? 'bgLight' : key;
     currentSettings.colors[colorKey] = this.value;
     document.getElementById(id + 'Hex').textContent = this.value;
+    applyThemeToPage(currentSettings.colors);
     updateSaveThemeVisibility();
     saveSettings();
   });
