@@ -19,7 +19,9 @@ const COLOR_THEMES = {
       textButton: '#d4d3e8',
       textHeader: '#d4d3e8',
       link: '#a29bfe',
-      linkHover: '#d4a5ff'
+      linkHover: '#d4a5ff',
+      cta: '#6c71c4',
+      button: '#4a4a6a'
     },
     // Accent colors for colorful elements
     accents: {
@@ -72,7 +74,9 @@ const COLOR_THEMES = {
       textButton: '#93a1a1',
       textHeader: '#93a1a1',
       link: '#268bd2',
-      linkHover: '#2aa198'
+      linkHover: '#2aa198',
+      cta: '#2aa198',
+      button: '#1a5a5a'
     },
     accents: {
       red: '#dc322f',
@@ -122,7 +126,9 @@ const COLOR_THEMES = {
       textButton: '#d0d0e0',
       textHeader: '#d0d0e0',
       link: '#5599ff',
-      linkHover: '#77bbff'
+      linkHover: '#77bbff',
+      cta: '#4488ee',
+      button: '#2a3a5a'
     },
     accents: {
       red: '#ff4455',
@@ -172,7 +178,9 @@ const COLOR_THEMES = {
       textButton: '#c8d5c0',
       textHeader: '#c8d5c0',
       link: '#7cb87c',
-      linkHover: '#9ed89e'
+      linkHover: '#9ed89e',
+      cta: '#5a9a5a',
+      button: '#3a5a4a'
     },
     accents: {
       red: '#cc6655',

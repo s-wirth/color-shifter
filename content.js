@@ -63,8 +63,14 @@ function applyCustomColors(colors) {
   if (colors.link) {
     currentTheme.base.link = colors.link;
   }
+  if (colors.cta) {
+    currentTheme.base.cta = colors.cta;
+  }
   if (colors.accent) {
     currentTheme.depths.forEach(d => d.border = colors.accent);
+  }
+  if (colors.tertiary) {
+    currentTheme.base.button = colors.tertiary;
   }
 }
 
@@ -359,6 +365,18 @@ function convertGradient(gradientStr, depthIndex) {
   });
 }
 
+// Convert gradient for button-like elements (tertiary to cta)
+function convertButtonGradient(gradientStr) {
+  const colorRegex = /rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*[\d.]+)?\)/g;
+
+  let colorIndex = 0;
+  return gradientStr.replace(colorRegex, (match) => {
+    colorIndex++;
+    // Alternate between tertiary and cta
+    return colorIndex % 2 === 1 ? currentTheme.base.button : currentTheme.base.cta;
+  });
+}
+
 // Get depth index from element depth
 function getDepthIndex(depth) {
   if (depth <= 3) return 0;
@@ -428,6 +446,13 @@ function applyDarkModeToElement(element, depth, removeGradient) {
     removeGradient = hasGradient(element);
   }
 
+  // Check if this is a button-like element (link with background, button, etc.)
+  const tagName = element.tagName;
+  const isButtonLike = tagName === 'BUTTON' ||
+                       element.classList.contains('btn') ||
+                       element.classList.contains('bgabutton') ||
+                       (tagName === 'A' && (hasVisibleBackground(element) || removeGradient));
+
   const depthIndex = getDepthIndex(depth);
   const colors = currentTheme.depths[depthIndex];
 
@@ -445,18 +470,33 @@ function applyDarkModeToElement(element, depth, removeGradient) {
 
     if (hasTransparentInGradient) {
       element.style.setProperty('background-color', 'transparent', 'important');
+    } else if (isButtonLike) {
+      element.style.setProperty('background-color', currentTheme.base.button, 'important');
     } else {
       element.style.setProperty('background-color', colors.bg, 'important');
     }
 
-    const convertedGradient = convertGradient(originalGradient, depthIndex);
+    // Use button gradient for button-like elements
+    const convertedGradient = isButtonLike
+      ? convertButtonGradient(originalGradient)
+      : convertGradient(originalGradient, depthIndex);
     element.style.setProperty('background-image', convertedGradient, 'important');
     element.classList.add('dm-has-gradient');
   } else {
-    element.style.setProperty('background-color', colors.bg, 'important');
+    if (isButtonLike) {
+      element.style.setProperty('background-color', currentTheme.base.button, 'important');
+    } else {
+      element.style.setProperty('background-color', colors.bg, 'important');
+    }
   }
 
-  element.style.setProperty('color', colors.text, 'important');
+  // Use button text color for button-like elements
+  if (isButtonLike) {
+    element.style.setProperty('color', currentTheme.base.textButton, 'important');
+    element.classList.add('dm-button');
+  } else {
+    element.style.setProperty('color', colors.text, 'important');
+  }
   element.style.setProperty('border-color', colors.border, 'important');
 
   element.classList.add('dm-element');
@@ -469,30 +509,78 @@ function applyTextShift(element) {
   element.setAttribute('data-dm-original-color', inlineColor || '');
 
   const tagName = element.tagName;
+  // Only the button element itself should get button styling, not children inside it
   const isButton = tagName === 'BUTTON' || element.classList.contains('btn') ||
-                   element.classList.contains('bgabutton') || element.closest('button, .btn, .bgabutton');
+                   element.classList.contains('bgabutton');
+  const isInsideButton = element.closest('button, .btn, .bgabutton') && !isButton;
   const isHeader = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'].includes(tagName);
 
   if (tagName === 'A') {
-    const computedColor = getTextColor(element);
-    const parsedColor = parseColor(computedColor);
+    // Check if link has a background (button-like link)
+    const linkHasBackground = hasVisibleBackground(element);
+    const linkHasGradient = hasGradient(element);
+    const linkBgColor = getBackgroundColor(element);
+    const linkIsLightBg = linkHasBackground && isLightBackground(linkBgColor);
 
-    let hasSpecificColor = false;
-    if (parsedColor) {
-      const hsl = rgbToHsl(parsedColor.r, parsedColor.g, parsedColor.b);
-      hasSpecificColor = hsl.s > 0.3;
-    }
+    if (linkHasGradient || linkIsLightBg) {
+      // Treat as a button-like link
+      element.setAttribute('data-dm-original-btn-bg', element.style.backgroundColor || '');
+      element.setAttribute('data-dm-original-bg-image', element.style.backgroundImage || '');
 
-    if (hasSpecificColor) {
-      const shiftedColor = shiftTextColor(computedColor);
-      element.style.setProperty('color', shiftedColor, 'important');
+      if (linkHasGradient) {
+        const originalGradient = getGradientString(element);
+        element.setAttribute('data-dm-original-gradient', originalGradient);
+        const convertedGradient = convertButtonGradient(originalGradient);
+        element.style.setProperty('background-image', convertedGradient, 'important');
+        element.style.setProperty('background-color', currentTheme.base.button, 'important');
+        element.classList.add('dm-has-gradient');
+      } else {
+        element.style.setProperty('background-color', currentTheme.base.button, 'important');
+      }
+
+      element.style.setProperty('color', currentTheme.base.textButton, 'important');
+      element.classList.add('dm-text-shifted', 'dm-link', 'dm-button');
     } else {
-      element.style.setProperty('color', currentTheme.base.link, 'important');
+      // Regular link (no background)
+      const computedColor = getTextColor(element);
+      const parsedColor = parseColor(computedColor);
+
+      let hasSpecificColor = false;
+      if (parsedColor) {
+        const hsl = rgbToHsl(parsedColor.r, parsedColor.g, parsedColor.b);
+        hasSpecificColor = hsl.s > 0.3;
+      }
+
+      if (hasSpecificColor) {
+        const shiftedColor = shiftTextColor(computedColor);
+        element.style.setProperty('color', shiftedColor, 'important');
+      } else {
+        element.style.setProperty('color', currentTheme.base.link, 'important');
+      }
+      element.classList.add('dm-text-shifted', 'dm-link');
     }
-    element.classList.add('dm-text-shifted', 'dm-link');
-  } else if (isButton) {
+  } else if (isInsideButton) {
+    // Elements inside buttons just get text color, transparent background
     element.style.setProperty('color', currentTheme.base.textButton, 'important');
+    element.style.setProperty('background-color', 'transparent', 'important');
     element.classList.add('dm-text-shifted');
+  } else if (isButton) {
+    element.setAttribute('data-dm-original-btn-bg', element.style.backgroundColor || '');
+    element.setAttribute('data-dm-original-bg-image', element.style.backgroundImage || '');
+
+    // Check if button has gradient
+    const buttonHasGradient = hasGradient(element);
+    if (buttonHasGradient) {
+      const originalGradient = getGradientString(element);
+      element.setAttribute('data-dm-original-gradient', originalGradient);
+      const convertedGradient = convertButtonGradient(originalGradient);
+      element.style.setProperty('background-image', convertedGradient, 'important');
+      element.classList.add('dm-has-gradient');
+    }
+
+    element.style.setProperty('color', currentTheme.base.textButton, 'important');
+    element.style.setProperty('background-color', currentTheme.base.button, 'important');
+    element.classList.add('dm-text-shifted', 'dm-button');
   } else if (isHeader) {
     element.style.setProperty('color', currentTheme.base.textHeader, 'important');
     element.classList.add('dm-text-shifted');
@@ -617,6 +705,31 @@ function disableDarkMode() {
       element.style.removeProperty('color');
     }
     element.removeAttribute('data-dm-original-color');
-    element.classList.remove('dm-text-shifted', 'dm-link');
+
+    // Restore button background
+    if (element.classList.contains('dm-button')) {
+      const originalBtnBg = element.getAttribute('data-dm-original-btn-bg');
+      if (originalBtnBg) {
+        element.style.backgroundColor = originalBtnBg;
+      } else {
+        element.style.removeProperty('background-color');
+      }
+      element.removeAttribute('data-dm-original-btn-bg');
+
+      // Restore button background-image (for gradient buttons)
+      if (element.classList.contains('dm-has-gradient')) {
+        const originalBgImage = element.getAttribute('data-dm-original-bg-image');
+        if (originalBgImage) {
+          element.style.backgroundImage = originalBgImage;
+        } else {
+          element.style.removeProperty('background-image');
+        }
+        element.removeAttribute('data-dm-original-bg-image');
+        element.removeAttribute('data-dm-original-gradient');
+        element.classList.remove('dm-has-gradient');
+      }
+    }
+
+    element.classList.remove('dm-text-shifted', 'dm-link', 'dm-button');
   });
 }

@@ -7,7 +7,9 @@ const DEFAULT_SETTINGS = {
     bgLight: '#1c2333',
     text: '#abaac2',
     link: '#a29bfe',
-    accent: '#6c71c4'
+    cta: '#6c71c4',
+    accent: '#6c71c4',
+    tertiary: '#4a4a6a'
   },
   customColors: null,  // Stores unsaved custom colors
   disabledSites: [],
@@ -22,28 +24,36 @@ const BUILTIN_PRESETS = {
     bgLight: '#1c2333',
     text: '#abaac2',
     link: '#a29bfe',
-    accent: '#6c71c4'
+    cta: '#6c71c4',
+    accent: '#6c71c4',
+    tertiary: '#4a4a6a'
   },
   solarized: {
     bgDark: '#002b36',
     bgLight: '#073642',
     text: '#839496',
     link: '#268bd2',
-    accent: '#2aa198'
+    cta: '#2aa198',
+    accent: '#2aa198',
+    tertiary: '#1a5a5a'
   },
   midnight: {
     bgDark: '#0a0a0f',
     bgLight: '#151520',
     text: '#b0b0c0',
     link: '#5599ff',
-    accent: '#4488ee'
+    cta: '#4488ee',
+    accent: '#4488ee',
+    tertiary: '#2a3a5a'
   },
   forest: {
     bgDark: '#0d1210',
     bgLight: '#1a2420',
     text: '#a8b5a0',
     link: '#7cb87c',
-    accent: '#5a9a5a'
+    cta: '#5a9a5a',
+    accent: '#5a9a5a',
+    tertiary: '#3a5a4a'
   }
 };
 
@@ -82,12 +92,14 @@ function applySettingsToUI() {
   rebuildThemeDropdown();
   document.getElementById('colorTheme').value = currentSettings.colorTheme;
 
-  // Colors
-  const colors = currentSettings.colors || DEFAULT_SETTINGS.colors;
+  // Colors (merge with defaults for any missing values)
+  const colors = { ...DEFAULT_SETTINGS.colors, ...currentSettings.colors };
   setColorPicker('colorBgDark', colors.bgDark);
   setColorPicker('colorBgLight', colors.bgLight);
+  setColorPicker('colorTertiary', colors.tertiary);
   setColorPicker('colorText', colors.text);
   setColorPicker('colorLink', colors.link);
+  setColorPicker('colorCta', colors.cta);
   setColorPicker('colorAccent', colors.accent);
 
   // Apply theme to settings page
@@ -108,7 +120,9 @@ function applyThemeToPage(colors) {
   root.style.setProperty('--bg-light', colors.bgLight);
   root.style.setProperty('--text', colors.text);
   root.style.setProperty('--link', colors.link);
+  root.style.setProperty('--cta', colors.cta);
   root.style.setProperty('--accent', colors.accent);
+  root.style.setProperty('--tertiary', colors.tertiary);
 }
 
 // Rebuild theme dropdown to include custom themes
@@ -191,7 +205,9 @@ function colorsMatchPreset(presetName) {
          colors.bgLight === preset.bgLight &&
          colors.text === preset.text &&
          colors.link === preset.link &&
-         colors.accent === preset.accent;
+         colors.cta === preset.cta &&
+         colors.accent === preset.accent &&
+         colors.tertiary === preset.tertiary;
 }
 
 // Show/hide the save theme row based on whether colors are customized
@@ -306,7 +322,7 @@ document.getElementById('colorTheme').addEventListener('change', function() {
 });
 
 // Color picker handlers
-['colorBgDark', 'colorBgLight', 'colorText', 'colorLink', 'colorAccent'].forEach(id => {
+['colorBgDark', 'colorBgLight', 'colorTertiary', 'colorText', 'colorLink', 'colorCta', 'colorAccent'].forEach(id => {
   const input = document.getElementById(id);
   input.addEventListener('input', function() {
     const key = id.replace('color', '').replace(/^./, c => c.toLowerCase());

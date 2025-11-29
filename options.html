@@ -9,7 +9,9 @@
       --bg-light: #1c2333;
       --text: #abaac2;
       --link: #a29bfe;
+      --cta: #6c71c4;
       --accent: #6c71c4;
+      --tertiary: #4a4a6a;
     }
     * {
       box-sizing: border-box;
@@ -183,7 +185,7 @@
       flex: 1;
     }
     .btn {
-      background: var(--accent);
+      background: var(--tertiary);
       color: #fff;
       border: none;
       border-radius: 4px;
@@ -305,17 +307,27 @@
       <code id="colorBgLightHex">#1c2333</code>
     </div>
     <div class="color-picker-row">
-      <label>Text <span class="info-icon" title="Paragraphs, labels, general content">?</span></label>
+      <label>Tertiary <span class="info-icon" title="Buttons and interactive elements">?</span></label>
+      <input type="color" id="colorTertiary" value="#4a4a6a">
+      <code id="colorTertiaryHex">#4a4a6a</code>
+    </div>
+    <div class="color-picker-row">
+      <label>Contrast <span class="info-icon" title="Paragraphs, labels, general content">?</span></label>
       <input type="color" id="colorText" value="#abaac2">
       <code id="colorTextHex">#abaac2</code>
     </div>
     <div class="color-picker-row">
-      <label>Links <span class="info-icon" title="Hyperlinks and clickable text">?</span></label>
+      <label>Highlight <span class="info-icon" title="Hyperlinks and clickable text">?</span></label>
       <input type="color" id="colorLink" value="#a29bfe">
       <code id="colorLinkHex">#a29bfe</code>
     </div>
     <div class="color-picker-row">
-      <label>Accent <span class="info-icon" title="Buttons, borders, highlights, focus states">?</span></label>
+      <label>Call to Action <span class="info-icon" title="Primary buttons, important actions">?</span></label>
+      <input type="color" id="colorCta" value="#6c71c4">
+      <code id="colorCtaHex">#6c71c4</code>
+    </div>
+    <div class="color-picker-row">
+      <label>Accent <span class="info-icon" title="Borders, highlights, focus states">?</span></label>
       <input type="color" id="colorAccent" value="#6c71c4">
       <code id="colorAccentHex">#6c71c4</code>
     </div>
