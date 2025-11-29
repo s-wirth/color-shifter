@@ -15,12 +15,23 @@ function loadSettings(callback) {
       colorTheme: settings.colorTheme || DEFAULT_THEME,
       colors: settings.colors || null,
       disabledSites: settings.disabledSites || [],
-      siteExceptions: settings.siteExceptions || {}
+      siteExceptions: settings.siteExceptions || {},
+      customThemes: settings.customThemes || {}
     };
 
     disabledSites = currentSettings.disabledSites;
     siteExceptions = currentSettings.siteExceptions;
-    currentTheme = getTheme(currentSettings.colorTheme);
+
+    // Determine base theme
+    let baseThemeName = currentSettings.colorTheme;
+    if (baseThemeName === 'custom' || baseThemeName.startsWith('custom_')) {
+      // For custom themes, start with purple as base
+      baseThemeName = DEFAULT_THEME;
+    }
+
+    // Deep clone the theme to avoid mutating the original
+    const baseTheme = getTheme(baseThemeName);
+    currentTheme = JSON.parse(JSON.stringify(baseTheme));
 
     // Apply custom colors if set
     if (currentSettings.colors) {

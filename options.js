@@ -10,11 +10,12 @@ const DEFAULT_SETTINGS = {
     accent: '#6c71c4'
   },
   disabledSites: [],
-  siteExceptions: {}
+  siteExceptions: {},
+  customThemes: {}
 };
 
-// Theme presets
-const THEME_PRESETS = {
+// Built-in theme presets
+const BUILTIN_PRESETS = {
   purple: {
     bgDark: '#0d1117',
     bgLight: '#1c2333',
@@ -47,6 +48,11 @@ const THEME_PRESETS = {
 
 let currentSettings = { ...DEFAULT_SETTINGS };
 
+// Get all presets (built-in + custom)
+function getAllPresets() {
+  return { ...BUILTIN_PRESETS, ...(currentSettings.customThemes || {}) };
+}
+
 // Load settings on page load
 document.addEventListener('DOMContentLoaded', loadSettings);
 
@@ -62,6 +68,9 @@ function loadSettings() {
 function applySettingsToUI() {
   // General
   document.getElementById('autoEnable').checked = currentSettings.autoEnable;
+
+  // Rebuild theme dropdown with custom themes
+  rebuildThemeDropdown();
   document.getElementById('colorTheme').value = currentSettings.colorTheme;
 
   // Colors
@@ -72,9 +81,110 @@ function applySettingsToUI() {
   setColorPicker('colorLink', colors.link);
   setColorPicker('colorAccent', colors.accent);
 
+  // Hide save theme row initially
+  updateSaveThemeVisibility();
+
   // Render lists
   renderDisabledSites();
   renderExceptions();
+}
+
+// Rebuild theme dropdown to include custom themes
+function rebuildThemeDropdown() {
+  const select = document.getElementById('colorTheme');
+  const currentValue = select.value;
+
+  // Clear all options
+  select.innerHTML = '';
+
+  // Add built-in themes
+  const builtinOptions = [
+    { value: 'purple', label: 'Purple/Blue (Default)' },
+    { value: 'solarized', label: 'Solarized Dark' },
+    { value: 'midnight', label: 'Midnight' },
+    { value: 'forest', label: 'Forest' }
+  ];
+
+  builtinOptions.forEach(opt => {
+    const option = document.createElement('option');
+    option.value = opt.value;
+    option.textContent = opt.label;
+    select.appendChild(option);
+  });
+
+  // Add custom themes
+  const customThemes = currentSettings.customThemes || {};
+  if (Object.keys(customThemes).length > 0) {
+    const separator = document.createElement('option');
+    separator.disabled = true;
+    separator.textContent = '──────────';
+    select.appendChild(separator);
+
+    Object.keys(customThemes).forEach(name => {
+      const option = document.createElement('option');
+      option.value = 'custom_' + name;
+      option.textContent = name;
+      select.appendChild(option);
+    });
+  }
+
+  // Add "Custom" option (hidden until colors are modified)
+  const customOption = document.createElement('option');
+  customOption.value = 'custom';
+  customOption.textContent = 'Custom';
+  customOption.disabled = true;
+  customOption.hidden = true;
+  customOption.id = 'customThemeOption';
+  select.appendChild(customOption);
+
+  // Restore selection
+  if (currentValue) {
+    select.value = currentValue;
+  }
+}
+
+// Check if current colors match any preset
+function colorsMatchPreset(presetName) {
+  const presets = getAllPresets();
+  let preset;
+
+  if (presetName.startsWith('custom_')) {
+    const customName = presetName.substring(7);
+    preset = currentSettings.customThemes[customName];
+  } else {
+    preset = presets[presetName];
+  }
+
+  if (!preset) return false;
+
+  const colors = currentSettings.colors;
+  return colors.bgDark === preset.bgDark &&
+         colors.bgLight === preset.bgLight &&
+         colors.text === preset.text &&
+         colors.link === preset.link &&
+         colors.accent === preset.accent;
+}
+
+// Show/hide the save theme row based on whether colors are customized
+function updateSaveThemeVisibility() {
+  const saveRow = document.getElementById('saveThemeRow');
+  const customOption = document.getElementById('customThemeOption');
+  const themeSelect = document.getElementById('colorTheme');
+
+  // Check if current colors match the selected theme
+  const isCustomized = !colorsMatchPreset(currentSettings.colorTheme);
+
+  if (isCustomized) {
+    saveRow.style.display = 'block';
+    customOption.hidden = false;
+    customOption.disabled = false;
+    themeSelect.value = 'custom';
+    currentSettings.colorTheme = 'custom';
+  } else {
+    saveRow.style.display = 'none';
+    customOption.hidden = true;
+    customOption.disabled = true;
+  }
 }
 
 function setColorPicker(id, value) {
@@ -113,8 +223,17 @@ document.getElementById('autoEnable').addEventListener('change', function() {
 });
 
 document.getElementById('colorTheme').addEventListener('change', function() {
-  currentSettings.colorTheme = this.value;
-  const preset = THEME_PRESETS[this.value];
+  const value = this.value;
+  currentSettings.colorTheme = value;
+
+  let preset;
+  if (value.startsWith('custom_')) {
+    const customName = value.substring(7);
+    preset = currentSettings.customThemes[customName];
+  } else if (value !== 'custom') {
+    preset = BUILTIN_PRESETS[value];
+  }
+
   if (preset) {
     currentSettings.colors = { ...preset };
     applySettingsToUI();
@@ -130,8 +249,40 @@ document.getElementById('colorTheme').addEventListener('change', function() {
     const colorKey = key === 'bgdark' ? 'bgDark' : key === 'bglight' ? 'bgLight' : key;
     currentSettings.colors[colorKey] = this.value;
     document.getElementById(id + 'Hex').textContent = this.value;
+    updateSaveThemeVisibility();
     saveSettings();
   });
+});
+
+// Save custom theme handler
+document.getElementById('saveCustomTheme').addEventListener('click', function() {
+  const nameInput = document.getElementById('customThemeName');
+  const name = nameInput.value.trim();
+
+  if (!name) {
+    alert('Please enter a theme name');
+    return;
+  }
+
+  // Check if name conflicts with built-in themes
+  if (BUILTIN_PRESETS[name.toLowerCase()]) {
+    alert('Cannot use a built-in theme name');
+    return;
+  }
+
+  // Save the custom theme
+  if (!currentSettings.customThemes) {
+    currentSettings.customThemes = {};
+  }
+
+  currentSettings.customThemes[name] = { ...currentSettings.colors };
+  currentSettings.colorTheme = 'custom_' + name;
+
+  nameInput.value = '';
+  rebuildThemeDropdown();
+  document.getElementById('colorTheme').value = currentSettings.colorTheme;
+  updateSaveThemeVisibility();
+  saveSettings();
 });
 
 // Disabled sites handlers
