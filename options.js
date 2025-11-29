@@ -66,7 +66,10 @@ function getAllPresets() {
 }
 
 // Load settings on page load
-document.addEventListener('DOMContentLoaded', loadSettings);
+document.addEventListener('DOMContentLoaded', function() {
+  loadSettings();
+  initColorWheel();
+});
 
 function loadSettings() {
   chrome.storage.sync.get(['darkModeSettings'], function(result) {
@@ -101,6 +104,9 @@ function applySettingsToUI() {
   setColorPicker('colorLink', colors.link);
   setColorPicker('colorCta', colors.cta);
   setColorPicker('colorAccent', colors.accent);
+
+  // Update shift value based on primary color
+  updateShiftValue();
 
   // Apply theme to settings page
   applyThemeToPage(colors);
@@ -253,6 +259,204 @@ function updateSaveThemeVisibility() {
 function setColorPicker(id, value) {
   document.getElementById(id).value = value;
   document.getElementById(id + 'Hex').textContent = value;
+
+  // Update HSB value
+  const hsbElement = document.getElementById(id + 'Hsb');
+  if (hsbElement) {
+    const hsb = hexToHsb(value);
+    hsbElement.textContent = `${hsb.h}° ${hsb.s}% ${hsb.b}%`;
+  }
+}
+
+// Convert hex to HSB (Hue, Saturation, Brightness)
+function hexToHsb(hex) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return { h: 0, s: 0, b: 0 };
+
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+
+  let h = 0;
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+
+  if (d !== 0) {
+    switch (max) {
+      case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+      case g: h = ((b - r) / d + 2) / 6; break;
+      case b: h = ((r - g) / d + 4) / 6; break;
+    }
+  }
+
+  return {
+    h: Math.round(h * 360),
+    s: Math.round(s * 100),
+    b: Math.round(v * 100)
+  };
+}
+
+// Convert hex to RGB
+function hexToRgb(hex) {
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return result ? {
+    r: parseInt(result[1], 16),
+    g: parseInt(result[2], 16),
+    b: parseInt(result[3], 16)
+  } : null;
+}
+
+// Convert RGB to HSL
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h, s, l = (max + min) / 2;
+
+  if (max === min) {
+    h = s = 0;
+  } else {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+      case g: h = ((b - r) / d + 2) / 6; break;
+      case b: h = ((r - g) / d + 4) / 6; break;
+    }
+  }
+  return { h: h * 360, s, l };
+}
+
+// Convert HSL to hex
+function hslToHex(h, s, l) {
+  s = Math.max(0, Math.min(1, s));
+  l = Math.max(0, Math.min(1, l));
+
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = l - c / 2;
+
+  let r, g, b;
+  if (h < 60) { r = c; g = x; b = 0; }
+  else if (h < 120) { r = x; g = c; b = 0; }
+  else if (h < 180) { r = 0; g = c; b = x; }
+  else if (h < 240) { r = 0; g = x; b = c; }
+  else if (h < 300) { r = x; g = 0; b = c; }
+  else { r = c; g = 0; b = x; }
+
+  const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+// Update shift value based on primary color's hue
+function updateShiftValue() {
+  const primaryHex = document.getElementById('colorBgDark').value;
+  const rgb = hexToRgb(primaryHex);
+  if (rgb) {
+    const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+    // Use the hue with full saturation (100%) and brightness (50% lightness)
+    const shiftHex = hslToHex(hsl.h, 1, 0.5);
+
+    // Update shift value color picker
+    document.getElementById('colorShiftValue').value = shiftHex;
+    document.getElementById('colorShiftValueHex').textContent = shiftHex;
+    document.getElementById('colorShiftValueHsb').textContent = `${Math.round(hsl.h)}° 100% 100%`;
+
+    // Update color wheel selector
+    updateWheelSelector(hsl.h, shiftHex);
+  }
+}
+
+// Store current selected hue for recalculation
+let currentSelectedHue = 240;
+const SHIFT_STRENGTH = 0.5; // 50% shift toward base
+
+// Lerp hue toward base hue (handles wrapping around 360)
+function lerpHue(fromHue, toHue, strength) {
+  // Calculate shortest path around the circle
+  let diff = toHue - fromHue;
+  if (diff > 180) diff -= 360;
+  if (diff < -180) diff += 360;
+
+  let newHue = fromHue + diff * strength;
+  if (newHue < 0) newHue += 360;
+  if (newHue >= 360) newHue -= 360;
+  return newHue;
+}
+
+// Update wheel selector position and colors
+function updateWheelSelector(hue, hexColor) {
+  currentSelectedHue = hue;
+
+  const wheel = document.getElementById('colorWheel');
+  const selector = document.getElementById('colorWheelSelector');
+  const wheelRadius = wheel.offsetWidth / 2;
+  const selectorRadius = wheelRadius * 0.75; // Position on the color ring
+
+  // Convert hue to angle (0 degrees = right, going clockwise)
+  // CSS conic-gradient starts at top (12 o'clock), so adjust
+  const angleRad = ((hue - 90) * Math.PI) / 180;
+  const x = wheelRadius + selectorRadius * Math.cos(angleRad);
+  const y = wheelRadius + selectorRadius * Math.sin(angleRad);
+
+  selector.style.left = x + 'px';
+  selector.style.top = y + 'px';
+  selector.style.backgroundColor = hexColor;
+
+  // Update selected color display
+  document.getElementById('selectedColorCircle').style.backgroundColor = hexColor;
+  document.getElementById('selectedColorHex').textContent = hexColor;
+  document.getElementById('selectedColorHsb').textContent = `${Math.round(hue)}° 100% 100%`;
+
+  // Calculate and display shifted color
+  updateShiftedColor(hue);
+}
+
+// Update the shifted color based on selected hue and base hue
+function updateShiftedColor(selectedHue) {
+  // Get base hue from primary color
+  const primaryHex = document.getElementById('colorBgDark').value;
+  const rgb = hexToRgb(primaryHex);
+  if (!rgb) return;
+
+  const baseHsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+  const baseHue = baseHsl.h;
+
+  // Lerp selected hue toward base hue
+  const shiftedHue = lerpHue(selectedHue, baseHue, SHIFT_STRENGTH);
+  const shiftedHex = hslToHex(shiftedHue, 1, 0.5);
+
+  // Update shifted color display
+  document.getElementById('shiftedColorCircle').style.backgroundColor = shiftedHex;
+  document.getElementById('shiftedColorHex').textContent = shiftedHex;
+  document.getElementById('shiftedColorHsb').textContent = `${Math.round(shiftedHue)}° 100% 100%`;
+}
+
+// Handle color wheel click
+function initColorWheel() {
+  const wheel = document.getElementById('colorWheel');
+
+  wheel.addEventListener('click', function(e) {
+    const rect = wheel.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    const clickX = e.clientX - rect.left - centerX;
+    const clickY = e.clientY - rect.top - centerY;
+
+    // Calculate angle from center (in degrees)
+    let angle = Math.atan2(clickY, clickX) * (180 / Math.PI);
+    // Adjust for CSS conic-gradient starting at top
+    let hue = (angle + 90 + 360) % 360;
+
+    // Get color at this hue
+    const hexColor = hslToHex(hue, 1, 0.5);
+
+    // Update selector and display
+    updateWheelSelector(hue, hexColor);
+  });
 }
 
 function saveSettings() {
@@ -329,6 +533,19 @@ document.getElementById('colorTheme').addEventListener('change', function() {
     const colorKey = key === 'bgdark' ? 'bgDark' : key === 'bglight' ? 'bgLight' : key;
     currentSettings.colors[colorKey] = this.value;
     document.getElementById(id + 'Hex').textContent = this.value;
+
+    // Update HSB value
+    const hsbElement = document.getElementById(id + 'Hsb');
+    if (hsbElement) {
+      const hsb = hexToHsb(this.value);
+      hsbElement.textContent = `${hsb.h}° ${hsb.s}% ${hsb.b}%`;
+    }
+
+    // Update shift value and shifted color when primary color changes
+    if (id === 'colorBgDark') {
+      updateShiftValue();
+      updateShiftedColor(currentSelectedHue);
+    }
 
     // Also update customColors to persist custom theme
     currentSettings.customColors = { ...currentSettings.colors };
