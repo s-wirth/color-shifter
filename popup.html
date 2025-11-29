@@ -57,6 +57,18 @@
     input:checked + .slider:before {
       transform: translateX(26px);
     }
+    .settings-link {
+      display: block;
+      margin-top: 15px;
+      text-align: center;
+      color: #666;
+      font-size: 12px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .settings-link:hover {
+      color: #2196F3;
+    }
   </style>
 </head>
 <body>
@@ -68,6 +80,7 @@
       <span class="slider"></span>
     </label>
   </div>
+  <a class="settings-link" id="openSettings">Settings</a>
   <script src="popup.js"></script>
 </body>
 </html>

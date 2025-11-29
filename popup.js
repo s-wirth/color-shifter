@@ -21,4 +21,9 @@ document.addEventListener('DOMContentLoaded', function() {
       });
     });
   });
+
+  // Open settings page
+  document.getElementById('openSettings').addEventListener('click', function() {
+    chrome.runtime.openOptionsPage();
+  });
 });
