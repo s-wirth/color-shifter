@@ -9,6 +9,7 @@ const DEFAULT_SETTINGS = {
     link: '#a29bfe',
     accent: '#6c71c4'
   },
+  customColors: null,  // Stores unsaved custom colors
   disabledSites: [],
   siteExceptions: {},
   customThemes: {}
@@ -47,6 +48,7 @@ const BUILTIN_PRESETS = {
 };
 
 let currentSettings = { ...DEFAULT_SETTINGS };
+let editingTheme = null;  // Track which named theme is being edited
 
 // Get all presets (built-in + custom)
 function getAllPresets() {
@@ -68,6 +70,13 @@ function loadSettings() {
 function applySettingsToUI() {
   // General
   document.getElementById('autoEnable').checked = currentSettings.autoEnable;
+
+  // Set editing theme if currently on a named custom theme
+  if (currentSettings.colorTheme.startsWith('custom_')) {
+    editingTheme = currentSettings.colorTheme.substring(7);
+  } else {
+    editingTheme = null;
+  }
 
   // Rebuild theme dropdown with custom themes
   rebuildThemeDropdown();
@@ -125,30 +134,37 @@ function rebuildThemeDropdown() {
     select.appendChild(option);
   });
 
-  // Add custom themes
+  // Add saved custom themes
   const customThemes = currentSettings.customThemes || {};
-  if (Object.keys(customThemes).length > 0) {
+  const hasCustomThemes = Object.keys(customThemes).length > 0;
+  const isCurrentlyCustom = currentSettings.colorTheme === 'custom';
+  const hasCustomColors = currentSettings.customColors !== null;
+
+  if (hasCustomThemes || isCurrentlyCustom || hasCustomColors) {
     const separator = document.createElement('option');
     separator.disabled = true;
     separator.textContent = '──────────';
     select.appendChild(separator);
-
-    Object.keys(customThemes).forEach(name => {
-      const option = document.createElement('option');
-      option.value = 'custom_' + name;
-      option.textContent = name;
-      select.appendChild(option);
-    });
   }
 
-  // Add "Custom" option (hidden until colors are modified)
+  // Add "Custom" option (shown if has custom colors or currently using custom)
   const customOption = document.createElement('option');
   customOption.value = 'custom';
   customOption.textContent = 'Custom';
-  customOption.disabled = true;
-  customOption.hidden = true;
   customOption.id = 'customThemeOption';
+  if (!isCurrentlyCustom && !hasCustomColors) {
+    customOption.disabled = true;
+    customOption.hidden = true;
+  }
   select.appendChild(customOption);
+
+  // Add named custom themes
+  Object.keys(customThemes).forEach(name => {
+    const option = document.createElement('option');
+    option.value = 'custom_' + name;
+    option.textContent = name;
+    select.appendChild(option);
+  });
 
   // Restore selection
   if (currentValue) {
@@ -181,22 +197,40 @@ function colorsMatchPreset(presetName) {
 // Show/hide the save theme row based on whether colors are customized
 function updateSaveThemeVisibility() {
   const saveRow = document.getElementById('saveThemeRow');
+  const saveNewRow = document.getElementById('saveNewThemeRow');
+  const updateRow = document.getElementById('updateThemeRow');
   const customOption = document.getElementById('customThemeOption');
   const themeSelect = document.getElementById('colorTheme');
 
   // Check if current colors match the selected theme
   const isCustomized = !colorsMatchPreset(currentSettings.colorTheme);
+  const hasCustomColors = currentSettings.customColors !== null;
 
   if (isCustomized) {
     saveRow.style.display = 'block';
-    customOption.hidden = false;
-    customOption.disabled = false;
-    themeSelect.value = 'custom';
-    currentSettings.colorTheme = 'custom';
+
+    // Check if we're editing a named custom theme
+    if (editingTheme) {
+      saveNewRow.style.display = 'none';
+      updateRow.style.display = 'block';
+      document.getElementById('editingThemeName').textContent = editingTheme;
+      // Keep the dropdown on the named theme
+    } else {
+      saveNewRow.style.display = 'block';
+      updateRow.style.display = 'none';
+      customOption.hidden = false;
+      customOption.disabled = false;
+      themeSelect.value = 'custom';
+      currentSettings.colorTheme = 'custom';
+    }
   } else {
+    // Colors match current preset - hide save row but keep Custom option if colors exist
     saveRow.style.display = 'none';
-    customOption.hidden = true;
-    customOption.disabled = true;
+    // Don't reset editingTheme here - keep tracking which theme we're on
+    if (!hasCustomColors) {
+      customOption.hidden = true;
+      customOption.disabled = true;
+    }
   }
 }
 
@@ -237,13 +271,30 @@ document.getElementById('autoEnable').addEventListener('change', function() {
 
 document.getElementById('colorTheme').addEventListener('change', function() {
   const value = this.value;
+  const previousTheme = currentSettings.colorTheme;
+
+  // Save current colors if switching away from custom
+  if (previousTheme === 'custom') {
+    currentSettings.customColors = { ...currentSettings.colors };
+  }
+
+  // Reset editing state
+  editingTheme = null;
+
   currentSettings.colorTheme = value;
 
   let preset;
-  if (value.startsWith('custom_')) {
+  if (value === 'custom') {
+    // Restore saved custom colors
+    if (currentSettings.customColors) {
+      preset = currentSettings.customColors;
+    }
+  } else if (value.startsWith('custom_')) {
     const customName = value.substring(7);
     preset = currentSettings.customThemes[customName];
-  } else if (value !== 'custom') {
+    // Track that we're now on a named custom theme (for editing)
+    editingTheme = customName;
+  } else {
     preset = BUILTIN_PRESETS[value];
   }
 
@@ -262,6 +313,10 @@ document.getElementById('colorTheme').addEventListener('change', function() {
     const colorKey = key === 'bgdark' ? 'bgDark' : key === 'bglight' ? 'bgLight' : key;
     currentSettings.colors[colorKey] = this.value;
     document.getElementById(id + 'Hex').textContent = this.value;
+
+    // Also update customColors to persist custom theme
+    currentSettings.customColors = { ...currentSettings.colors };
+
     applyThemeToPage(currentSettings.colors);
     updateSaveThemeVisibility();
     saveSettings();
@@ -291,6 +346,51 @@ document.getElementById('saveCustomTheme').addEventListener('click', function() 
 
   currentSettings.customThemes[name] = { ...currentSettings.colors };
   currentSettings.colorTheme = 'custom_' + name;
+  currentSettings.customColors = null;  // Clear unsaved custom colors
+
+  nameInput.value = '';
+  editingTheme = null;
+  rebuildThemeDropdown();
+  document.getElementById('colorTheme').value = currentSettings.colorTheme;
+  updateSaveThemeVisibility();
+  saveSettings();
+});
+
+// Update existing theme handler
+document.getElementById('updateExistingTheme').addEventListener('click', function() {
+  if (!editingTheme) return;
+
+  currentSettings.customThemes[editingTheme] = { ...currentSettings.colors };
+  currentSettings.colorTheme = 'custom_' + editingTheme;
+
+  rebuildThemeDropdown();
+  document.getElementById('colorTheme').value = currentSettings.colorTheme;
+  updateSaveThemeVisibility();
+  saveSettings();
+});
+
+// Save as duplicate theme handler
+document.getElementById('saveDuplicateTheme').addEventListener('click', function() {
+  const nameInput = document.getElementById('duplicateThemeName');
+  const name = nameInput.value.trim();
+
+  if (!name) {
+    alert('Please enter a name for the new theme');
+    return;
+  }
+
+  if (BUILTIN_PRESETS[name.toLowerCase()]) {
+    alert('Cannot use a built-in theme name');
+    return;
+  }
+
+  if (!currentSettings.customThemes) {
+    currentSettings.customThemes = {};
+  }
+
+  currentSettings.customThemes[name] = { ...currentSettings.colors };
+  currentSettings.colorTheme = 'custom_' + name;
+  editingTheme = name;
 
   nameInput.value = '';
   rebuildThemeDropdown();
