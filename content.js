@@ -19,6 +19,9 @@ function loadSettings(callback) {
       colorTheme: settings.colorTheme || DEFAULT_THEME,
       colors: settings.colors || null,
       shiftStrength: settings.shiftStrength !== undefined ? settings.shiftStrength : 50,
+      processBackgroundImages: settings.processBackgroundImages || false,
+      bgImageMode: settings.bgImageMode || 'colorShift',
+      bgImageIntensity: settings.bgImageIntensity !== undefined ? settings.bgImageIntensity : 50,
       disabledSites: settings.disabledSites || [],
       siteExceptions: settings.siteExceptions || {},
       customThemes: settings.customThemes || {}
@@ -374,6 +377,80 @@ function hasLayoutBackgroundImage(element) {
   return layoutPatterns.some(pattern => url.includes(pattern));
 }
 
+// Detect content background images (icons, avatars, etc.) that can be color-shifted
+function hasContentBackgroundImage(element) {
+  const computed = window.getComputedStyle(element);
+  const bgImage = computed.backgroundImage;
+
+  if (!bgImage || bgImage === 'none') return false;
+
+  // Check for URL-based background images
+  const urlMatch = bgImage.match(/url\(["']?([^"')]+)["']?\)/);
+  if (!urlMatch) return false;
+
+  // Not a layout image and not a gradient
+  return !hasLayoutBackgroundImage(element) && !bgImage.includes('gradient');
+}
+
+// Apply color filter to background images
+function applyBackgroundImageFilter(element) {
+  if (!currentSettings.processBackgroundImages) return;
+  if (!hasContentBackgroundImage(element)) return;
+  if (element.classList.contains('dm-bg-image-processed')) return;
+
+  const intensity = currentSettings.bgImageIntensity / 100;
+  const mode = currentSettings.bgImageMode || 'colorShift';
+
+  let filterValue = '';
+
+  switch (mode) {
+    case 'colorShift': {
+      const baseHue = getBaseHue();
+      // Calculate hue-rotate value to shift toward base hue
+      const hueRotate = (baseHue - 180) * intensity;
+      const invertAmount = 0.85 + (0.15 * intensity);
+      const saturateAmount = 0.8 + (0.4 * intensity);
+      filterValue = `invert(${invertAmount}) hue-rotate(${hueRotate}deg) saturate(${saturateAmount}) brightness(0.9)`;
+      break;
+    }
+    case 'colorOverlay': {
+      const baseHue = getBaseHue();
+      // Sepia creates a brown base (~30deg), then hue-rotate shifts to target color
+      const hueRotate = baseHue - 30;
+      const grayAmount = 0.3 + (0.7 * intensity);
+      const sepiaAmount = 0.5 + (0.5 * intensity);
+      filterValue = `grayscale(${grayAmount}) sepia(${sepiaAmount}) hue-rotate(${hueRotate}deg) brightness(0.85) saturate(1.2)`;
+      break;
+    }
+    case 'invert': {
+      const invertAmount = 0.75 + (0.25 * intensity);
+      filterValue = `invert(${invertAmount}) brightness(0.95)`;
+      break;
+    }
+    case 'grayscale': {
+      const grayAmount = 0.5 + (0.5 * intensity);
+      filterValue = `grayscale(${grayAmount}) brightness(0.85)`;
+      break;
+    }
+    case 'darken': {
+      const brightnessAmount = 0.9 - (0.4 * intensity);
+      filterValue = `brightness(${brightnessAmount})`;
+      break;
+    }
+    case 'sepia': {
+      const sepiaAmount = 0.3 + (0.7 * intensity);
+      filterValue = `sepia(${sepiaAmount}) brightness(0.85) saturate(0.9)`;
+      break;
+    }
+    default:
+      return;
+  }
+
+  element.setAttribute('data-dm-original-filter', element.style.filter || '');
+  element.style.setProperty('filter', filterValue, 'important');
+  element.classList.add('dm-bg-image-processed');
+}
+
 function getTextColor(element) {
   const computed = window.getComputedStyle(element);
   return computed.color;
@@ -566,6 +643,7 @@ function enableDarkMode() {
     }
 
     applyTextShift(element);
+    applyBackgroundImageFilter(element);
   });
 
   startObserver();
@@ -876,6 +954,7 @@ function processElement(element) {
   }
 
   applyTextShift(element);
+  applyBackgroundImageFilter(element);
 }
 
 function disableDarkMode() {
@@ -968,5 +1047,18 @@ function disableDarkMode() {
     }
 
     element.classList.remove('dm-text-shifted', 'dm-link', 'dm-button');
+  });
+
+  // Restore background image filters
+  const bgImageElements = document.querySelectorAll('.dm-bg-image-processed');
+  bgImageElements.forEach(element => {
+    const originalFilter = element.getAttribute('data-dm-original-filter');
+    if (originalFilter) {
+      element.style.filter = originalFilter;
+    } else {
+      element.style.removeProperty('filter');
+    }
+    element.removeAttribute('data-dm-original-filter');
+    element.classList.remove('dm-bg-image-processed');
   });
 }

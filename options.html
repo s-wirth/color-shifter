@@ -334,6 +334,10 @@
       color: var(--text);
       text-align: center;
       line-height: 1.5;
+      min-width: 100px;
+    }
+    .selected-color-display {
+      min-width: 100px;
     }
     .color-label {
       font-size: 11px;
@@ -373,6 +377,92 @@
       background: var(--accent);
       cursor: pointer;
     }
+    .nested-options {
+      margin-left: 20px;
+      padding-left: 15px;
+      border-left: 2px solid var(--bg-dark);
+      margin-top: 10px;
+      display: none;
+    }
+    .nested-options.visible {
+      display: block;
+    }
+    .nested-option-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 0;
+    }
+    .nested-option-row label {
+      min-width: 120px;
+      font-size: 13px;
+    }
+    .nested-option-row input[type="range"] {
+      flex: 1;
+      max-width: 200px;
+      height: 6px;
+      -webkit-appearance: none;
+      background: var(--bg-dark);
+      border-radius: 3px;
+      outline: none;
+    }
+    .nested-option-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    .nested-option-row code {
+      min-width: 40px;
+      font-size: 12px;
+    }
+    .filter-preview {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--bg-dark);
+    }
+    .filter-preview-label {
+      font-size: 11px;
+      color: #888;
+      min-width: 50px;
+    }
+    .preview-samples {
+      display: flex;
+      gap: 10px;
+    }
+    .preview-sample {
+      width: 32px;
+      height: 32px;
+      border-radius: 4px;
+      background-size: cover;
+      background-position: center;
+    }
+    .preview-sample.icon {
+      background: linear-gradient(135deg, #ff6b6b 0%, #feca57 50%, #48dbfb 100%);
+    }
+    .preview-sample.avatar {
+      background: linear-gradient(180deg, #a29bfe 0%, #6c5ce7 50%, #341f97 100%);
+    }
+    .preview-sample.badge {
+      background: linear-gradient(45deg, #00b894 0%, #00cec9 50%, #0984e3 100%);
+    }
+    .preview-arrow {
+      color: #666;
+      font-size: 14px;
+    }
+    .shift-color-circle {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      margin-left: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3), inset 0 0 0 1px rgba(255,255,255,0.1);
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body>
@@ -402,6 +492,52 @@
         <option value="forest">Forest</option>
         <option value="custom" disabled hidden>Custom</option>
       </select>
+    </div>
+    <div class="option-row" style="flex-direction: column; align-items: stretch;">
+      <div style="display: flex; align-items: center; justify-content: space-between;">
+        <div class="option-label">
+          <span>Process background images</span>
+          <small>Background images on elements are often used for icons, avatars, and decorations. Enable to shift their colors to match your theme.</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="processBackgroundImages">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="nested-options" id="bgImageOptions">
+        <div class="nested-option-row">
+          <label>Filter mode</label>
+          <select id="bgImageMode" style="min-width: 130px; padding: 6px 10px; font-size: 13px;">
+            <option value="colorShift">Color shift</option>
+            <option value="colorOverlay">Color overlay</option>
+            <option value="invert">Invert</option>
+            <option value="grayscale">Grayscale</option>
+            <option value="darken">Darken only</option>
+            <option value="sepia">Sepia</option>
+          </select>
+        </div>
+        <div class="nested-option-row">
+          <label>Intensity</label>
+          <input type="range" id="bgImageIntensity" min="0" max="100" value="50">
+          <code id="bgImageIntensityValue">50%</code>
+          <div id="bgShiftColorCircle" class="shift-color-circle" style="display: none;" title="Target hue"></div>
+        </div>
+        <div class="filter-preview">
+          <span class="filter-preview-label">Original</span>
+          <div class="preview-samples">
+            <div class="preview-sample icon"></div>
+            <div class="preview-sample avatar"></div>
+            <div class="preview-sample badge"></div>
+          </div>
+          <span class="preview-arrow">→</span>
+          <span class="filter-preview-label">Filtered</span>
+          <div class="preview-samples">
+            <div class="preview-sample icon" id="previewIcon"></div>
+            <div class="preview-sample avatar" id="previewAvatar"></div>
+            <div class="preview-sample badge" id="previewBadge"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

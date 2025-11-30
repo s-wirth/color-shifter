@@ -3,6 +3,9 @@ const DEFAULT_SETTINGS = {
   autoEnable: false,
   colorTheme: 'purple',
   shiftStrength: 50,
+  processBackgroundImages: false,
+  bgImageMode: 'colorShift',
+  bgImageIntensity: 50,
   colors: {
     bgDark: '#0d1117',
     bgLight: '#1c2333',
@@ -89,6 +92,21 @@ function applySettingsToUI() {
   const shiftStrength = currentSettings.shiftStrength !== undefined ? currentSettings.shiftStrength : 50;
   document.getElementById('shiftStrength').value = shiftStrength;
   document.getElementById('shiftStrengthValue').textContent = shiftStrength + '%';
+
+  // Background images
+  const processBackgroundImages = currentSettings.processBackgroundImages || false;
+  document.getElementById('processBackgroundImages').checked = processBackgroundImages;
+  document.getElementById('bgImageOptions').classList.toggle('visible', processBackgroundImages);
+
+  const bgImageMode = currentSettings.bgImageMode || 'colorShift';
+  document.getElementById('bgImageMode').value = bgImageMode;
+
+  const bgImageIntensity = currentSettings.bgImageIntensity !== undefined ? currentSettings.bgImageIntensity : 50;
+  document.getElementById('bgImageIntensity').value = bgImageIntensity;
+  document.getElementById('bgImageIntensityValue').textContent = bgImageIntensity + '%';
+
+  // Update filter preview (delayed to ensure function is defined)
+  setTimeout(updateFilterPreview, 0);
 
   // Set editing theme if currently on a named custom theme
   if (currentSettings.colorTheme.startsWith('custom_')) {
@@ -451,6 +469,16 @@ function updateShiftedColor(selectedHue) {
 function initColorWheel() {
   const wheel = document.getElementById('colorWheel');
 
+  // Initialize with random hue
+  const randomHue = Math.floor(Math.random() * 360);
+  const randomHexColor = hslToHex(randomHue, 1, 0.5);
+  currentSelectedHue = randomHue;
+
+  // Delay to ensure DOM is ready
+  setTimeout(() => {
+    updateWheelSelector(randomHue, randomHexColor);
+  }, 10);
+
   wheel.addEventListener('click', function(e) {
     const rect = wheel.getBoundingClientRect();
     const centerX = rect.width / 2;
@@ -573,6 +601,112 @@ document.getElementById('shiftStrength').addEventListener('input', function() {
   document.getElementById('shiftStrengthValue').textContent = this.value + '%';
   currentSettings.shiftStrength = parseInt(this.value);
   updateShiftedColor(currentSelectedHue);
+  saveSettings();
+});
+
+// Update filter preview samples
+function updateFilterPreview() {
+  const mode = document.getElementById('bgImageMode').value;
+  const intensity = parseInt(document.getElementById('bgImageIntensity').value) / 100;
+  const colors = currentSettings.colors || {};
+  const bgDark = colors.bgDark || '#0d1117';
+
+  // Calculate base hue from primary color
+  let baseHue = 220;
+  const match = bgDark.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
+  if (match) {
+    const r = parseInt(match[1], 16) / 255;
+    const g = parseInt(match[2], 16) / 255;
+    const b = parseInt(match[3], 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    if (max !== min) {
+      const d = max - min;
+      let h;
+      switch (max) {
+        case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+        case g: h = ((b - r) / d + 2) / 6; break;
+        case b: h = ((r - g) / d + 4) / 6; break;
+      }
+      baseHue = h * 360;
+    }
+  }
+
+  let filterValue = '';
+  switch (mode) {
+    case 'colorShift': {
+      const hueRotate = (baseHue - 180) * intensity;
+      const invertAmount = 0.85 + (0.15 * intensity);
+      const saturateAmount = 0.8 + (0.4 * intensity);
+      filterValue = `invert(${invertAmount}) hue-rotate(${hueRotate}deg) saturate(${saturateAmount}) brightness(0.9)`;
+      break;
+    }
+    case 'colorOverlay': {
+      // Sepia creates a brown base, then hue-rotate shifts to target color
+      // Sepia's base hue is ~30deg, so we rotate from there to target
+      const hueRotate = baseHue - 30;
+      const grayAmount = 0.3 + (0.7 * intensity);
+      const sepiaAmount = 0.5 + (0.5 * intensity);
+      filterValue = `grayscale(${grayAmount}) sepia(${sepiaAmount}) hue-rotate(${hueRotate}deg) brightness(0.85) saturate(1.2)`;
+      break;
+    }
+    case 'invert': {
+      const invertAmount = 0.75 + (0.25 * intensity);
+      filterValue = `invert(${invertAmount}) brightness(0.95)`;
+      break;
+    }
+    case 'grayscale': {
+      const grayAmount = 0.5 + (0.5 * intensity);
+      filterValue = `grayscale(${grayAmount}) brightness(0.85)`;
+      break;
+    }
+    case 'darken': {
+      const brightnessAmount = 0.9 - (0.4 * intensity);
+      filterValue = `brightness(${brightnessAmount})`;
+      break;
+    }
+    case 'sepia': {
+      const sepiaAmount = 0.3 + (0.7 * intensity);
+      filterValue = `sepia(${sepiaAmount}) brightness(0.85) saturate(0.9)`;
+      break;
+    }
+  }
+
+  document.getElementById('previewIcon').style.filter = filterValue;
+  document.getElementById('previewAvatar').style.filter = filterValue;
+  document.getElementById('previewBadge').style.filter = filterValue;
+
+  // Show/hide shift color circle based on mode
+  const shiftCircle = document.getElementById('bgShiftColorCircle');
+  if (mode === 'colorShift' || mode === 'colorOverlay') {
+    // Convert hue to HSL color at full saturation/brightness
+    const shiftColor = `hsl(${baseHue}, 100%, 50%)`;
+    shiftCircle.style.backgroundColor = shiftColor;
+    shiftCircle.style.display = 'block';
+  } else {
+    shiftCircle.style.display = 'none';
+  }
+}
+
+// Background image processing toggle
+document.getElementById('processBackgroundImages').addEventListener('change', function() {
+  currentSettings.processBackgroundImages = this.checked;
+  document.getElementById('bgImageOptions').classList.toggle('visible', this.checked);
+  if (this.checked) updateFilterPreview();
+  saveSettings();
+});
+
+// Background image mode dropdown
+document.getElementById('bgImageMode').addEventListener('change', function() {
+  currentSettings.bgImageMode = this.value;
+  updateFilterPreview();
+  saveSettings();
+});
+
+// Background image intensity slider
+document.getElementById('bgImageIntensity').addEventListener('input', function() {
+  document.getElementById('bgImageIntensityValue').textContent = this.value + '%';
+  currentSettings.bgImageIntensity = parseInt(this.value);
+  updateFilterPreview();
   saveSettings();
 });
 

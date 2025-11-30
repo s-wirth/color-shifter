@@ -1,15 +1,18 @@
-# Dark Mode Toggle
+# Dark Mode Extension
 
-A Chrome extension that applies dark mode to any website.
+A Chrome extension that applies dark mode to any website with customizable color themes.
 
 ## Features
 
-- Toggle dark mode on any webpage with one click
-- Intelligent color conversion using a blue/purple palette
-- Depth-based backgrounds for visual hierarchy
-- Handles gradients and dynamic content
-- Remembers your preference per session
-- Site-specific exceptions to preserve certain elements
+- **One-click toggle** - Enable/disable dark mode on any webpage
+- **Custom color themes** - Full control over your color palette
+- **Built-in presets** - Purple/Blue, Solarized Dark, Midnight, Forest
+- **Save custom themes** - Create and save your own color schemes
+- **Color shift** - Automatically shift page colors toward your theme hue
+- **Background image processing** - Apply filters to icons, avatars, and decorative images
+- **Depth-based backgrounds** - Visual hierarchy with layered background shades
+- **Dynamic content support** - Handles content loaded after page load
+- **Site exceptions** - Skip specific elements or entire sites
 
 ## Installation
 
@@ -20,31 +23,63 @@ A Chrome extension that applies dark mode to any website.
 
 ## Usage
 
-Click the extension icon in your browser toolbar to open the popup, then toggle dark mode on or off.
+Click the extension icon in your browser toolbar to toggle dark mode on or off.
 
-## Site Exceptions
+Right-click the icon and select "Options" to customize settings.
 
-Some sites have elements that shouldn't be darkened (like game boards). These are configured in `content.js` under `SITE_EXCEPTIONS`:
+## Settings
 
-```javascript
-const SITE_EXCEPTIONS = {
-  'boardgamearena.com': {
-    skipIds: ['game_play_area'],
-    skipClasses: [],
-    skipSelectors: []
-  }
-};
-```
+### General
 
-To add exceptions for a new site, add an entry with:
-- `skipIds`: Element IDs to skip
-- `skipClasses`: CSS classes to skip
-- `skipSelectors`: CSS selectors to skip
+- **Enable dark mode by default** - Auto-apply on all pages
+- **Color theme** - Select a built-in preset or custom theme
+- **Process background images** - Apply filters to background images
+
+### Background Image Filters
+
+When enabled, choose how to handle background images (icons, avatars, etc.):
+
+| Mode | Description |
+|------|-------------|
+| Color shift | Shifts hues toward your theme color |
+| Color overlay | Applies a monochromatic tint of your theme color |
+| Invert | Flips light/dark colors |
+| Grayscale | Removes color saturation |
+| Darken | Reduces brightness only |
+| Sepia | Applies a warm vintage tone |
+
+Adjust intensity with the slider (0-100%).
+
+### Color Palette
+
+Customize your theme colors:
+
+- **Primary** - Main page background
+- **Secondary** - Cards, panels, nested containers
+- **Tertiary** - Buttons and interactive elements
+- **Contrast** - Text and labels
+- **Highlight** - Links and clickable text
+- **Call to Action** - Primary buttons
+- **Accent** - Borders and focus states
+
+### Color Shift
+
+The color wheel visualizes how colors are shifted toward your theme:
+
+- **Shift Value** - Target hue based on your primary color
+- **Shift Strength** - How much to pull colors (0% = original, 100% = fully shifted)
+
+### Site Exceptions
+
+Configure in the Settings page:
+
+- **Disabled Sites** - Domains where dark mode won't activate
+- **Element Exceptions** - Skip specific elements (e.g., game boards, video players)
 
 ## Files
 
 - `manifest.json` - Extension configuration
 - `popup.html` / `popup.js` - Toggle interface
+- `options.html` / `options.js` - Settings page
 - `content.js` - Dark mode logic
-- `dark-mode.css` - Base dark mode styles
-- `color-themes.js` - Color palette definitions
+- `color-themes.js` - Theme definitions
