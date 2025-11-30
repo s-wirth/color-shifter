@@ -344,6 +344,35 @@
       font-size: 20px;
       color: #888;
     }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+    }
+    .slider-row label {
+      min-width: 110px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .slider-row input[type="range"] {
+      flex: 1;
+      height: 6px;
+      -webkit-appearance: none;
+      background: var(--bg-dark);
+      border-radius: 3px;
+      outline: none;
+    }
+    .slider-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -449,6 +478,11 @@
           <input type="color" id="colorShiftValue" value="#0000ff" disabled>
           <code id="colorShiftValueHex">#0000ff</code>
           <code id="colorShiftValueHsb" class="hsb-value"></code>
+        </div>
+        <div class="slider-row">
+          <label>Shift Strength <span class="info-icon" title="How much to pull colors toward the theme hue (0% = original, 100% = fully shifted)">?</span></label>
+          <input type="range" id="shiftStrength" min="0" max="100" value="50">
+          <code id="shiftStrengthValue">50%</code>
         </div>
         <div class="color-wheel-container">
           <div class="color-wheel" id="colorWheel">

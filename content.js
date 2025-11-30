@@ -2,6 +2,10 @@
 let currentSettings = null;
 let currentTheme = null;
 
+// Track processed elements (persists across DOM removal/re-addition)
+let processedElements = new WeakSet();
+let textShiftedElements = new WeakSet();
+
 // Site-specific exceptions from settings
 let disabledSites = [];
 let siteExceptions = {};
@@ -14,6 +18,7 @@ function loadSettings(callback) {
       autoEnable: settings.autoEnable || false,
       colorTheme: settings.colorTheme || DEFAULT_THEME,
       colors: settings.colors || null,
+      shiftStrength: settings.shiftStrength !== undefined ? settings.shiftStrength : 50,
       disabledSites: settings.disabledSites || [],
       siteExceptions: settings.siteExceptions || {},
       customThemes: settings.customThemes || {}
@@ -42,6 +47,18 @@ function loadSettings(callback) {
   });
 }
 
+// Lighten a hex color by adjusting lightness
+function lightenColor(hex, amount) {
+  const match = hex.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
+  if (!match) return hex;
+  const r = parseInt(match[1], 16);
+  const g = parseInt(match[2], 16);
+  const b = parseInt(match[3], 16);
+  const hsl = rgbToHsl(r, g, b);
+  const newLight = Math.min(1, hsl.l + amount);
+  return hslToHex(hsl.h, hsl.s, newLight);
+}
+
 // Apply custom colors to theme
 function applyCustomColors(colors) {
   if (!currentTheme) return;
@@ -59,9 +76,14 @@ function applyCustomColors(colors) {
   if (colors.text) {
     currentTheme.base.text = colors.text;
     currentTheme.depths.forEach(d => d.text = colors.text);
+    // Derive textButton and textHeader from text (lighter versions)
+    currentTheme.base.textButton = lightenColor(colors.text, 0.15);
+    currentTheme.base.textHeader = lightenColor(colors.text, 0.15);
   }
   if (colors.link) {
     currentTheme.base.link = colors.link;
+    // Derive linkHover from link (lighter version)
+    currentTheme.base.linkHover = lightenColor(colors.link, 0.15);
   }
   if (colors.cta) {
     currentTheme.base.cta = colors.cta;
@@ -219,6 +241,65 @@ function rgbToHsl(r, g, b) {
   return { h: h * 360, s: s, l: l };
 }
 
+// Convert HSL to hex
+function hslToHex(h, s, l) {
+  s = Math.max(0, Math.min(1, s));
+  l = Math.max(0, Math.min(1, l));
+
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = l - c / 2;
+
+  let r, g, b;
+  if (h < 60) { r = c; g = x; b = 0; }
+  else if (h < 120) { r = x; g = c; b = 0; }
+  else if (h < 180) { r = 0; g = c; b = x; }
+  else if (h < 240) { r = 0; g = x; b = c; }
+  else if (h < 300) { r = x; g = 0; b = c; }
+  else { r = c; g = 0; b = x; }
+
+  const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+// Lerp hue toward target (handles wrapping around 360)
+function lerpHue(fromHue, toHue, strength) {
+  let diff = toHue - fromHue;
+  if (diff > 180) diff -= 360;
+  if (diff < -180) diff += 360;
+
+  let newHue = fromHue + diff * strength;
+  if (newHue < 0) newHue += 360;
+  if (newHue >= 360) newHue -= 360;
+  return newHue;
+}
+
+// Get base hue from primary color
+function getBaseHue() {
+  if (!currentSettings.colors || !currentSettings.colors.bgDark) return 220;
+  const hex = currentSettings.colors.bgDark;
+  const match = hex.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
+  if (!match) return 220;
+  const r = parseInt(match[1], 16);
+  const g = parseInt(match[2], 16);
+  const b = parseInt(match[3], 16);
+  const hsl = rgbToHsl(r, g, b);
+  return hsl.h;
+}
+
+// Get link hue from link color
+function getLinkHue() {
+  if (!currentSettings.colors || !currentSettings.colors.link) return 250;
+  const hex = currentSettings.colors.link;
+  const match = hex.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
+  if (!match) return 250;
+  const r = parseInt(match[1], 16);
+  const g = parseInt(match[2], 16);
+  const b = parseInt(match[3], 16);
+  const hsl = rgbToHsl(r, g, b);
+  return hsl.h;
+}
+
 function getDepthLevel(element) {
   let depth = 0;
   let current = element;
@@ -258,6 +339,41 @@ function hasGradient(element) {
   return bg.includes('gradient') || bgImage.includes('gradient');
 }
 
+// Detect layout/pattern background images that should be removed
+function hasLayoutBackgroundImage(element) {
+  const computed = window.getComputedStyle(element);
+  const bgImage = computed.backgroundImage;
+
+  if (!bgImage || bgImage === 'none') return false;
+
+  // Check for URL-based background images
+  const urlMatch = bgImage.match(/url\(["']?([^"')]+)["']?\)/);
+  if (!urlMatch) return false;
+
+  const url = urlMatch[1].toLowerCase();
+
+  // Common patterns for layout/filler background images
+  const layoutPatterns = [
+    '/layout/',
+    '/bg/',
+    '/backgrounds/',
+    '/pattern/',
+    'rounded',
+    'corner',
+    'shadow',
+    'spacer',
+    'pixel',
+    'blank',
+    'transparent',
+    '1x1',
+    '10x10',
+    '_b.png',
+    '_w.png'
+  ];
+
+  return layoutPatterns.some(pattern => url.includes(pattern));
+}
+
 function getTextColor(element) {
   const computed = window.getComputedStyle(element);
   return computed.color;
@@ -268,7 +384,7 @@ function getGradientString(element) {
   return computed.backgroundImage;
 }
 
-// Shift text color to dark mode equivalent
+// Shift text color to dark mode equivalent using hue lerp
 function shiftTextColor(colorStr) {
   const match = colorStr.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
   if (!match) return currentTheme.base.text;
@@ -283,10 +399,18 @@ function shiftTextColor(colorStr) {
   let newColor;
 
   if (hsl.s < 0.15) {
+    // Low saturation - use base text color
     newColor = currentTheme.base.text;
   } else {
-    const accentName = hueToAccentName(hsl.h);
-    newColor = currentTheme.textAccents[accentName] || currentTheme.base.text;
+    // Shift hue toward link color's hue
+    const linkHue = getLinkHue();
+    const strength = currentSettings.shiftStrength / 100;
+    const shiftedHue = lerpHue(hsl.h, linkHue, strength);
+
+    // Keep saturation high for visibility, adjust lightness for dark bg
+    const newSat = Math.min(0.8, hsl.s + 0.2);
+    const newLight = Math.max(0.6, Math.min(0.75, hsl.l + 0.3));
+    newColor = hslToHex(shiftedHue, newSat, newLight);
   }
 
   if (alpha < 1) {
@@ -316,8 +440,14 @@ function mapToThemeColor(colorStr, depthIndex) {
   if (luminance > 0.9 && hsl.s < 0.1) {
     newColor = darkestBase;
   } else if (hsl.s > 0.2) {
-    const accentName = hueToAccentName(hsl.h);
-    newColor = currentTheme.accents[accentName] || darkestBase;
+    // Colorful background - shift hue toward base hue
+    const baseHue = getBaseHue();
+    const strength = currentSettings.shiftStrength / 100;
+    const shiftedHue = lerpHue(hsl.h, baseHue, strength);
+    // Keep saturation moderate, lightness low for dark backgrounds
+    const newSat = Math.min(0.5, hsl.s * 0.6);
+    const newLight = Math.max(0.15, Math.min(0.25, hsl.l * 0.3));
+    newColor = hslToHex(shiftedHue, newSat, newLight);
   } else {
     let colorIndex;
     if (luminance > 0.85) {
@@ -351,14 +481,19 @@ function mapToThemeColor(colorStr, depthIndex) {
 function convertGradient(gradientStr, depthIndex) {
   const colorRegex = /rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*[\d.]+)?\)/g;
 
-  let colorIndex = 0;
   return gradientStr.replace(colorRegex, (match) => {
-    colorIndex++;
     const color = parseColor(match);
     if (color) {
       const hsl = rgbToHsl(color.r, color.g, color.b);
-      if (hsl.s > 0.2 && hsl.h >= 180 && hsl.h < 260) {
-        return colorIndex % 2 === 1 ? currentTheme.accents.blue : currentTheme.accents.violet;
+      if (hsl.s > 0.2) {
+        // Colorful gradient - shift hue toward base hue
+        const baseHue = getBaseHue();
+        const strength = currentSettings.shiftStrength / 100;
+        const shiftedHue = lerpHue(hsl.h, baseHue, strength);
+        // Keep saturation moderate, lightness low for dark mode
+        const newSat = Math.min(0.5, hsl.s * 0.6);
+        const newLight = Math.max(0.12, Math.min(0.22, hsl.l * 0.25));
+        return hslToHex(shiftedHue, newSat, newLight);
       }
     }
     return mapToThemeColor(match, depthIndex);
@@ -424,8 +559,9 @@ function enableDarkMode() {
     const hasBackground = hasVisibleBackground(element);
     const bgColor = getBackgroundColor(element);
     const hasGrad = hasGradient(element);
+    const hasLayoutBg = hasLayoutBackgroundImage(element);
 
-    if ((hasBackground && isLightBackground(bgColor)) || hasGrad) {
+    if ((hasBackground && isLightBackground(bgColor)) || hasGrad || hasLayoutBg) {
       applyDarkModeToElement(element, depth, hasGrad);
     }
 
@@ -436,7 +572,16 @@ function enableDarkMode() {
 }
 
 function applyDarkModeToElement(element, depth, removeGradient) {
-  if (element.classList.contains('dm-element')) return;
+  // Check if element was processed but styles were stripped by site JS
+  const hasDmClass = element.classList.contains('dm-element');
+  const hasStyles = element.style.backgroundColor && element.style.backgroundColor.includes('important');
+
+  // Skip only if both tracked AND styles still present
+  if (processedElements.has(element) && hasStyles) return;
+  if (hasDmClass && hasStyles) return;
+
+  // If has class but no styles, site stripped them - need to re-apply
+  const needsStyleRefresh = hasDmClass && !hasStyles;
 
   if (depth === undefined) {
     depth = getDepthLevel(element);
@@ -445,6 +590,9 @@ function applyDarkModeToElement(element, depth, removeGradient) {
   if (removeGradient === undefined) {
     removeGradient = hasGradient(element);
   }
+
+  // Check for layout background images (small pattern/filler images)
+  const hasLayoutBg = hasLayoutBackgroundImage(element);
 
   // Check if this is a button-like element (link with background, button, etc.)
   const tagName = element.tagName;
@@ -456,11 +604,21 @@ function applyDarkModeToElement(element, depth, removeGradient) {
   const depthIndex = getDepthIndex(depth);
   const colors = currentTheme.depths[depthIndex];
 
-  element.setAttribute('data-dm-original-bg', element.style.backgroundColor || '');
-  element.setAttribute('data-dm-original-color', element.style.color || '');
-  element.setAttribute('data-dm-original-border', element.style.borderColor || '');
+  // Only save original values on first process, not on style refresh
+  if (!needsStyleRefresh) {
+    element.setAttribute('data-dm-original-bg', element.style.backgroundColor || '');
+    element.setAttribute('data-dm-original-color', element.style.color || '');
+    element.setAttribute('data-dm-original-border', element.style.borderColor || '');
+  }
 
-  if (removeGradient) {
+  // Remove layout background images (small pattern/filler images used for white backgrounds)
+  if (hasLayoutBg && !needsStyleRefresh) {
+    element.setAttribute('data-dm-original-bg-image', element.style.backgroundImage || '');
+    element.style.setProperty('background-image', 'none', 'important');
+    element.classList.add('dm-layout-bg-removed');
+  }
+
+  if (removeGradient && !needsStyleRefresh) {
     const originalGradient = getGradientString(element);
     element.setAttribute('data-dm-original-bg-image', element.style.backgroundImage || '');
     element.setAttribute('data-dm-original-gradient', originalGradient);
@@ -500,13 +658,27 @@ function applyDarkModeToElement(element, depth, removeGradient) {
   element.style.setProperty('border-color', colors.border, 'important');
 
   element.classList.add('dm-element');
+  processedElements.add(element);
 }
 
 function applyTextShift(element) {
-  if (element.classList.contains('dm-text-shifted') || element.classList.contains('dm-element')) return;
+  // Check if element was processed but styles were stripped by site JS
+  const hasDmClass = element.classList.contains('dm-text-shifted');
+  const hasStyles = element.style.color && element.style.color.includes('important');
+
+  // Skip only if both tracked AND styles still present
+  if (textShiftedElements.has(element) && hasStyles) return;
+  if ((hasDmClass || element.classList.contains('dm-element')) && hasStyles) return;
+
+  // If has class but no styles, site stripped them - need to re-apply
+  const needsStyleRefresh = hasDmClass && !hasStyles;
 
   const inlineColor = element.style.color;
-  element.setAttribute('data-dm-original-color', inlineColor || '');
+
+  // Only save original values on first process
+  if (!needsStyleRefresh) {
+    element.setAttribute('data-dm-original-color', inlineColor || '');
+  }
 
   const tagName = element.tagName;
   // Only the button element itself should get button styling, not children inside it
@@ -524,17 +696,19 @@ function applyTextShift(element) {
 
     if (linkHasGradient || linkIsLightBg) {
       // Treat as a button-like link
-      element.setAttribute('data-dm-original-btn-bg', element.style.backgroundColor || '');
-      element.setAttribute('data-dm-original-bg-image', element.style.backgroundImage || '');
+      if (!needsStyleRefresh) {
+        element.setAttribute('data-dm-original-btn-bg', element.style.backgroundColor || '');
+        element.setAttribute('data-dm-original-bg-image', element.style.backgroundImage || '');
+      }
 
-      if (linkHasGradient) {
+      if (linkHasGradient && !needsStyleRefresh) {
         const originalGradient = getGradientString(element);
         element.setAttribute('data-dm-original-gradient', originalGradient);
         const convertedGradient = convertButtonGradient(originalGradient);
         element.style.setProperty('background-image', convertedGradient, 'important');
         element.style.setProperty('background-color', currentTheme.base.button, 'important');
         element.classList.add('dm-has-gradient');
-      } else {
+      } else if (!linkHasGradient) {
         element.style.setProperty('background-color', currentTheme.base.button, 'important');
       }
 
@@ -565,12 +739,14 @@ function applyTextShift(element) {
     element.style.setProperty('background-color', 'transparent', 'important');
     element.classList.add('dm-text-shifted');
   } else if (isButton) {
-    element.setAttribute('data-dm-original-btn-bg', element.style.backgroundColor || '');
-    element.setAttribute('data-dm-original-bg-image', element.style.backgroundImage || '');
+    if (!needsStyleRefresh) {
+      element.setAttribute('data-dm-original-btn-bg', element.style.backgroundColor || '');
+      element.setAttribute('data-dm-original-bg-image', element.style.backgroundImage || '');
+    }
 
     // Check if button has gradient
     const buttonHasGradient = hasGradient(element);
-    if (buttonHasGradient) {
+    if (buttonHasGradient && !needsStyleRefresh) {
       const originalGradient = getGradientString(element);
       element.setAttribute('data-dm-original-gradient', originalGradient);
       const convertedGradient = convertButtonGradient(originalGradient);
@@ -592,10 +768,52 @@ function applyTextShift(element) {
     element.style.setProperty('color', currentTheme.base.text, 'important');
     element.classList.add('dm-text-shifted');
   }
+
+  textShiftedElements.add(element);
 }
 
 // MutationObserver for dynamic content
 let observer = null;
+
+// Re-apply styles to element if they were stripped
+function refreshStylesIfNeeded(element) {
+  // Check dm-element (background styling)
+  if (element.classList.contains('dm-element')) {
+    const hasBackgroundStyle = element.style.backgroundColor && element.style.backgroundColor.includes('important');
+    if (!hasBackgroundStyle) {
+      // Re-apply background styles
+      const depthIndex = getDepthIndex(getDepthLevel(element));
+      const colors = currentTheme.depths[depthIndex];
+      const isButtonLike = element.classList.contains('dm-button');
+
+      if (isButtonLike) {
+        element.style.setProperty('background-color', currentTheme.base.button, 'important');
+      } else {
+        element.style.setProperty('background-color', colors.bg, 'important');
+      }
+      element.style.setProperty('color', isButtonLike ? currentTheme.base.textButton : colors.text, 'important');
+      element.style.setProperty('border-color', colors.border, 'important');
+    }
+  }
+
+  // Check dm-text-shifted (text color styling)
+  if (element.classList.contains('dm-text-shifted') && !element.classList.contains('dm-element')) {
+    const hasColorStyle = element.style.color && element.style.color.includes('important');
+    if (!hasColorStyle) {
+      // Re-apply text color based on element type
+      if (element.classList.contains('dm-button')) {
+        element.style.setProperty('color', currentTheme.base.textButton, 'important');
+        element.style.setProperty('background-color', currentTheme.base.button, 'important');
+      } else if (element.classList.contains('dm-link')) {
+        element.style.setProperty('color', currentTheme.base.link, 'important');
+      } else if (['H1', 'H2', 'H3', 'H4', 'H5', 'H6'].includes(element.tagName)) {
+        element.style.setProperty('color', currentTheme.base.textHeader, 'important');
+      } else {
+        element.style.setProperty('color', currentTheme.base.text, 'important');
+      }
+    }
+  }
+}
 
 function startObserver() {
   if (observer) return;
@@ -604,18 +822,31 @@ function startObserver() {
     if (!document.documentElement.classList.contains('dark-mode-extension')) return;
 
     mutations.forEach((mutation) => {
-      mutation.addedNodes.forEach((node) => {
-        if (node.nodeType !== Node.ELEMENT_NODE) return;
+      // Handle added nodes
+      if (mutation.type === 'childList') {
+        mutation.addedNodes.forEach((node) => {
+          if (node.nodeType !== Node.ELEMENT_NODE) return;
 
-        processElement(node);
-        node.querySelectorAll && node.querySelectorAll('*').forEach(processElement);
-      });
+          processElement(node);
+          node.querySelectorAll && node.querySelectorAll('*').forEach(processElement);
+        });
+      }
+
+      // Handle style attribute changes on processed elements
+      if (mutation.type === 'attributes' && mutation.attributeName === 'style') {
+        const element = mutation.target;
+        if (element.classList.contains('dm-element') || element.classList.contains('dm-text-shifted')) {
+          refreshStylesIfNeeded(element);
+        }
+      }
     });
   });
 
   observer.observe(document.body, {
     childList: true,
-    subtree: true
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style']
   });
 }
 
@@ -638,8 +869,9 @@ function processElement(element) {
   const hasBackground = hasVisibleBackground(element);
   const bgColor = getBackgroundColor(element);
   const hasGrad = hasGradient(element);
+  const hasLayoutBg = hasLayoutBackgroundImage(element);
 
-  if ((hasBackground && isLightBackground(bgColor)) || hasGrad) {
+  if ((hasBackground && isLightBackground(bgColor)) || hasGrad || hasLayoutBg) {
     applyDarkModeToElement(element, undefined, hasGrad);
   }
 
@@ -650,6 +882,10 @@ function disableDarkMode() {
   document.documentElement.classList.remove('dark-mode-extension');
 
   stopObserver();
+
+  // Reset tracking sets so elements can be re-processed if dark mode is re-enabled
+  processedElements = new WeakSet();
+  textShiftedElements = new WeakSet();
 
   const darkElements = document.querySelectorAll('.dm-element');
   darkElements.forEach(element => {
@@ -666,13 +902,14 @@ function disableDarkMode() {
       element.style.removeProperty('background');
     }
 
-    if (element.classList.contains('dm-base') || element.classList.contains('dm-has-gradient')) {
+    if (element.classList.contains('dm-base') || element.classList.contains('dm-has-gradient') || element.classList.contains('dm-layout-bg-removed')) {
       if (originalBgImage) {
         element.style.backgroundImage = originalBgImage;
       } else {
         element.style.removeProperty('background-image');
       }
       element.classList.remove('dm-has-gradient');
+      element.classList.remove('dm-layout-bg-removed');
     }
 
     if (originalColor) {

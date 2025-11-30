@@ -2,6 +2,7 @@
 const DEFAULT_SETTINGS = {
   autoEnable: false,
   colorTheme: 'purple',
+  shiftStrength: 50,
   colors: {
     bgDark: '#0d1117',
     bgLight: '#1c2333',
@@ -83,6 +84,11 @@ function loadSettings() {
 function applySettingsToUI() {
   // General
   document.getElementById('autoEnable').checked = currentSettings.autoEnable;
+
+  // Shift strength
+  const shiftStrength = currentSettings.shiftStrength !== undefined ? currentSettings.shiftStrength : 50;
+  document.getElementById('shiftStrength').value = shiftStrength;
+  document.getElementById('shiftStrengthValue').textContent = shiftStrength + '%';
 
   // Set editing theme if currently on a named custom theme
   if (currentSettings.colorTheme.startsWith('custom_')) {
@@ -372,7 +378,12 @@ function updateShiftValue() {
 
 // Store current selected hue for recalculation
 let currentSelectedHue = 240;
-const SHIFT_STRENGTH = 0.5; // 50% shift toward base
+
+// Get shift strength from settings (0-1)
+function getShiftStrength() {
+  const slider = document.getElementById('shiftStrength');
+  return slider ? parseInt(slider.value) / 100 : 0.5;
+}
 
 // Lerp hue toward base hue (handles wrapping around 360)
 function lerpHue(fromHue, toHue, strength) {
@@ -425,8 +436,9 @@ function updateShiftedColor(selectedHue) {
   const baseHsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
   const baseHue = baseHsl.h;
 
-  // Lerp selected hue toward base hue
-  const shiftedHue = lerpHue(selectedHue, baseHue, SHIFT_STRENGTH);
+  // Lerp selected hue toward base hue using dynamic strength
+  const strength = getShiftStrength();
+  const shiftedHue = lerpHue(selectedHue, baseHue, strength);
   const shiftedHex = hslToHex(shiftedHue, 1, 0.5);
 
   // Update shifted color display
@@ -554,6 +566,14 @@ document.getElementById('colorTheme').addEventListener('change', function() {
     updateSaveThemeVisibility();
     saveSettings();
   });
+});
+
+// Shift strength slider handler
+document.getElementById('shiftStrength').addEventListener('input', function() {
+  document.getElementById('shiftStrengthValue').textContent = this.value + '%';
+  currentSettings.shiftStrength = parseInt(this.value);
+  updateShiftedColor(currentSelectedHue);
+  saveSettings();
 });
 
 // Save custom theme handler
