@@ -1,3 +1,7 @@
+// Built-in exceptions (always applied, shown in UI but not removable)
+const BUILTIN_EXCEPTIONS = {
+};
+
 // Default settings
 const DEFAULT_SETTINGS = {
   autoEnable: false,
@@ -18,6 +22,7 @@ const DEFAULT_SETTINGS = {
   customColors: null,  // Stores unsaved custom colors
   disabledSites: [],
   siteExceptions: {},
+  customRules: {},  // { "domain.com": [{ selector: "#id", mode: "invert", intensity: 100 }] }
   customThemes: {}
 };
 
@@ -141,6 +146,7 @@ function applySettingsToUI() {
   // Render lists
   renderDisabledSites();
   renderExceptions();
+  renderCustomRules();
 }
 
 // Apply current theme colors to the settings page itself
@@ -848,6 +854,25 @@ function renderExceptions() {
   const list = document.getElementById('exceptionsList');
   list.innerHTML = '';
 
+  // Show built-in exceptions first (not removable)
+  Object.entries(BUILTIN_EXCEPTIONS).forEach(([site, config]) => {
+    const allSelectors = [
+      ...(config.skipIds || []).map(id => `#${id}`),
+      ...(config.skipClasses || []).map(cls => `.${cls}`),
+      ...(config.skipSelectors || [])
+    ];
+    allSelectors.forEach(selector => {
+      const item = document.createElement('div');
+      item.className = 'exception-item';
+      item.innerHTML = `
+        <div><code>${site}</code> → <code>${selector}</code></div>
+        <span style="color: #888; font-size: 12px;">built-in</span>
+      `;
+      list.appendChild(item);
+    });
+  });
+
+  // Show user-defined exceptions (removable)
   Object.entries(currentSettings.siteExceptions).forEach(([site, selectors]) => {
     selectors.forEach((selector, index) => {
       const item = document.createElement('div');
@@ -909,3 +934,99 @@ document.getElementById('resetSettings').addEventListener('click', function() {
     saveSettings();
   }
 });
+
+// Custom Rules handlers
+document.getElementById('newRuleIntensity').addEventListener('input', function() {
+  document.getElementById('newRuleIntensityValue').textContent = this.value + '%';
+});
+
+document.getElementById('addCustomRule').addEventListener('click', function() {
+  const siteInput = document.getElementById('newRuleSite');
+  const selectorInput = document.getElementById('newRuleSelector');
+  const modeSelect = document.getElementById('newRuleMode');
+  const intensityInput = document.getElementById('newRuleIntensity');
+
+  const site = siteInput.value.trim().toLowerCase();
+  const selector = selectorInput.value.trim();
+  const mode = modeSelect.value;
+  const intensity = parseInt(intensityInput.value);
+
+  if (!site || !selector) {
+    alert('Please enter both domain and selector');
+    return;
+  }
+
+  if (!currentSettings.customRules) {
+    currentSettings.customRules = {};
+  }
+  if (!currentSettings.customRules[site]) {
+    currentSettings.customRules[site] = [];
+  }
+
+  // Check for duplicate selector on same site
+  const exists = currentSettings.customRules[site].some(r => r.selector === selector);
+  if (exists) {
+    alert('A rule for this selector already exists on this domain');
+    return;
+  }
+
+  currentSettings.customRules[site].push({ selector, mode, intensity });
+
+  // Reset form
+  siteInput.value = '';
+  selectorInput.value = '';
+  modeSelect.value = 'invert';
+  intensityInput.value = 100;
+  document.getElementById('newRuleIntensityValue').textContent = '100%';
+
+  renderCustomRules();
+  saveSettings();
+});
+
+// Mode display names
+const MODE_NAMES = {
+  invert: 'Invert',
+  colorShift: 'Color shift',
+  colorOverlay: 'Color overlay',
+  grayscale: 'Grayscale',
+  darken: 'Darken',
+  sepia: 'Sepia',
+  none: 'Skip'
+};
+
+function renderCustomRules() {
+  const list = document.getElementById('customRulesList');
+  list.innerHTML = '';
+
+  const rules = currentSettings.customRules || {};
+
+  Object.entries(rules).forEach(([site, siteRules]) => {
+    siteRules.forEach((rule, index) => {
+      const item = document.createElement('div');
+      item.className = 'rule-item';
+      item.innerHTML = `
+        <div class="rule-item-info">
+          <div class="rule-item-main">
+            <code>${site}</code> → <code>${rule.selector}</code>
+          </div>
+          <div class="rule-item-details">
+            <span class="rule-mode-badge">${MODE_NAMES[rule.mode] || rule.mode}</span>
+            ${rule.mode !== 'none' ? `<span style="margin-left: 8px;">${rule.intensity}%</span>` : ''}
+          </div>
+        </div>
+        <button class="btn btn-danger" data-site="${site}" data-index="${index}">Remove</button>
+      `;
+      item.querySelector('button').addEventListener('click', function() {
+        const targetSite = this.getAttribute('data-site');
+        const targetIndex = parseInt(this.getAttribute('data-index'));
+        currentSettings.customRules[targetSite].splice(targetIndex, 1);
+        if (currentSettings.customRules[targetSite].length === 0) {
+          delete currentSettings.customRules[targetSite];
+        }
+        renderCustomRules();
+        saveSettings();
+      });
+      list.appendChild(item);
+    });
+  });
+}

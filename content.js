@@ -9,6 +9,7 @@ let textShiftedElements = new WeakSet();
 // Site-specific exceptions from settings
 let disabledSites = [];
 let siteExceptions = {};
+let customRules = {};
 
 // Load settings and initialize
 function loadSettings(callback) {
@@ -24,11 +25,13 @@ function loadSettings(callback) {
       bgImageIntensity: settings.bgImageIntensity !== undefined ? settings.bgImageIntensity : 50,
       disabledSites: settings.disabledSites || [],
       siteExceptions: settings.siteExceptions || {},
+      customRules: settings.customRules || {},
       customThemes: settings.customThemes || {}
     };
 
     disabledSites = currentSettings.disabledSites;
     siteExceptions = currentSettings.siteExceptions;
+    customRules = currentSettings.customRules;
 
     // Determine base theme
     let baseThemeName = currentSettings.colorTheme;
@@ -99,43 +102,131 @@ function applyCustomColors(colors) {
   }
 }
 
+// Built-in exceptions (always applied)
+const BUILTIN_EXCEPTIONS = {
+};
+
 // Check if current site is disabled
 function isSiteDisabled() {
   const hostname = window.location.hostname.replace('www.', '');
   return disabledSites.some(site => hostname.includes(site));
 }
 
-// Get exceptions for current site
+// Get exceptions for current site (merges built-in and user settings)
 function getSiteExceptions() {
   const hostname = window.location.hostname.replace('www.', '');
 
-  // Check settings-based exceptions
-  for (const site in siteExceptions) {
-    if (hostname.includes(site)) {
-      return {
-        skipIds: [],
-        skipClasses: [],
-        skipSelectors: siteExceptions[site] || []
-      };
-    }
-  }
+  // Start with empty exceptions
+  let exceptions = { skipIds: [], skipClasses: [], skipSelectors: [] };
 
-  // Built-in exceptions
-  const BUILTIN_EXCEPTIONS = {
-    'boardgamearena.com': {
-      skipIds: ['game_play_area'],
-      skipClasses: [],
-      skipSelectors: []
-    }
-  };
-
+  // Apply built-in exceptions
   for (const site in BUILTIN_EXCEPTIONS) {
     if (hostname.includes(site)) {
-      return BUILTIN_EXCEPTIONS[site];
+      const builtin = BUILTIN_EXCEPTIONS[site];
+      exceptions.skipIds = [...exceptions.skipIds, ...(builtin.skipIds || [])];
+      exceptions.skipClasses = [...exceptions.skipClasses, ...(builtin.skipClasses || [])];
+      exceptions.skipSelectors = [...exceptions.skipSelectors, ...(builtin.skipSelectors || [])];
+      break;
     }
   }
 
-  return { skipIds: [], skipClasses: [], skipSelectors: [] };
+  // Merge user-defined exceptions from settings
+  for (const site in siteExceptions) {
+    if (hostname.includes(site)) {
+      const userSelectors = siteExceptions[site] || [];
+      exceptions.skipSelectors = [...exceptions.skipSelectors, ...userSelectors];
+      break;
+    }
+  }
+
+  return exceptions;
+}
+
+// Get custom rules for current site
+function getSiteCustomRules() {
+  const hostname = window.location.hostname.replace('www.', '');
+  let rules = [];
+
+  for (const site in customRules) {
+    if (hostname.includes(site)) {
+      rules = [...rules, ...customRules[site]];
+    }
+  }
+
+  return rules;
+}
+
+// Check if element matches a custom rule and return the rule
+function getMatchingCustomRule(element) {
+  const rules = getSiteCustomRules();
+
+  for (const rule of rules) {
+    try {
+      if (element.matches(rule.selector) || element.closest(rule.selector)) {
+        return rule;
+      }
+    } catch (e) {
+      // Invalid selector, skip
+    }
+  }
+
+  return null;
+}
+
+// Apply custom rule filter to an element
+function applyCustomRuleFilter(element, rule) {
+  if (element.classList.contains('dm-custom-rule-applied')) return;
+
+  const intensity = rule.intensity / 100;
+  let filterValue = '';
+
+  switch (rule.mode) {
+    case 'colorShift': {
+      const baseHue = getBaseHue();
+      const hueRotate = (baseHue - 180) * intensity;
+      const invertAmount = 0.85 + (0.15 * intensity);
+      const saturateAmount = 0.8 + (0.4 * intensity);
+      filterValue = `invert(${invertAmount}) hue-rotate(${hueRotate}deg) saturate(${saturateAmount}) brightness(0.9)`;
+      break;
+    }
+    case 'colorOverlay': {
+      const baseHue = getBaseHue();
+      const hueRotate = baseHue - 30;
+      const grayAmount = 0.3 + (0.7 * intensity);
+      const sepiaAmount = 0.5 + (0.5 * intensity);
+      filterValue = `grayscale(${grayAmount}) sepia(${sepiaAmount}) hue-rotate(${hueRotate}deg) brightness(0.85) saturate(1.2)`;
+      break;
+    }
+    case 'invert': {
+      const invertAmount = 0.75 + (0.25 * intensity);
+      filterValue = `invert(${invertAmount}) brightness(0.95)`;
+      break;
+    }
+    case 'grayscale': {
+      const grayAmount = 0.5 + (0.5 * intensity);
+      filterValue = `grayscale(${grayAmount}) brightness(0.85)`;
+      break;
+    }
+    case 'darken': {
+      const brightnessAmount = 0.9 - (0.4 * intensity);
+      filterValue = `brightness(${brightnessAmount})`;
+      break;
+    }
+    case 'sepia': {
+      const sepiaAmount = 0.3 + (0.7 * intensity);
+      filterValue = `sepia(${sepiaAmount}) brightness(0.85) saturate(0.9)`;
+      break;
+    }
+    case 'none':
+      // No filter applied - element will be skipped entirely
+      return;
+    default:
+      return;
+  }
+
+  element.setAttribute('data-dm-original-filter', element.style.filter || '');
+  element.style.setProperty('filter', filterValue, 'important');
+  element.classList.add('dm-custom-rule-applied');
 }
 
 // Check if element should be skipped
@@ -157,6 +248,10 @@ function shouldSkipElement(element) {
       if (element.matches(selector)) {
         return true;
       }
+      // Also check if element is inside an excepted element
+      if (element.closest(selector)) {
+        return true;
+      }
     } catch (e) {
       // Invalid selector, skip
     }
@@ -172,6 +267,12 @@ function shouldSkipElement(element) {
     if (element.closest(`.${skipClass}`)) {
       return true;
     }
+  }
+
+  // Check for custom rules with "none" mode (skip the element)
+  const customRule = getMatchingCustomRule(element);
+  if (customRule && customRule.mode === 'none') {
+    return true;
   }
 
   return false;
@@ -632,6 +733,13 @@ function enableDarkMode() {
       return;
     }
 
+    // Check for custom rules - if matched, apply custom filter and skip normal processing
+    const customRule = getMatchingCustomRule(element);
+    if (customRule && customRule.mode !== 'none') {
+      applyCustomRuleFilter(element, customRule);
+      return;
+    }
+
     const depth = getDepthLevel(element);
     const hasBackground = hasVisibleBackground(element);
     const bgColor = getBackgroundColor(element);
@@ -944,6 +1052,13 @@ function processElement(element) {
     return;
   }
 
+  // Check for custom rules - if matched, apply custom filter and skip normal processing
+  const customRule = getMatchingCustomRule(element);
+  if (customRule && customRule.mode !== 'none') {
+    applyCustomRuleFilter(element, customRule);
+    return;
+  }
+
   const hasBackground = hasVisibleBackground(element);
   const bgColor = getBackgroundColor(element);
   const hasGrad = hasGradient(element);
@@ -1060,5 +1175,18 @@ function disableDarkMode() {
     }
     element.removeAttribute('data-dm-original-filter');
     element.classList.remove('dm-bg-image-processed');
+  });
+
+  // Restore custom rule elements
+  const customRuleElements = document.querySelectorAll('.dm-custom-rule-applied');
+  customRuleElements.forEach(element => {
+    const originalFilter = element.getAttribute('data-dm-original-filter');
+    if (originalFilter) {
+      element.style.filter = originalFilter;
+    } else {
+      element.style.removeProperty('filter');
+    }
+    element.removeAttribute('data-dm-original-filter');
+    element.classList.remove('dm-custom-rule-applied');
   });
 }

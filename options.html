@@ -463,6 +463,49 @@
       box-shadow: 0 1px 4px rgba(0,0,0,0.3), inset 0 0 0 1px rgba(255,255,255,0.1);
       flex-shrink: 0;
     }
+    .custom-rule-form {
+      background: var(--bg-dark);
+      padding: 15px;
+      border-radius: 6px;
+    }
+    .custom-rule-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .custom-rule-row input[type="text"] {
+      flex: 1;
+    }
+    .rule-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-dark);
+      padding: 10px 12px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+    }
+    .rule-item-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .rule-item-main {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .rule-item-details {
+      font-size: 12px;
+      color: #888;
+    }
+    .rule-mode-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 3px;
+      background: var(--tertiary);
+      color: var(--text);
+    }
   </style>
 </head>
 <body>
@@ -646,6 +689,40 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <div class="section">
+    <h2>Custom Rules</h2>
+    <p style="color: #888; font-size: 14px; margin-bottom: 15px;">
+      Apply custom filters to specific elements on sites (e.g., game boards, maps, images).
+    </p>
+    <div class="custom-rule-form">
+      <div class="custom-rule-row">
+        <input type="text" id="newRuleSite" placeholder="domain.com" style="flex: 0.4;">
+        <input type="text" id="newRuleSelector" placeholder="#element-id or .class-name" style="flex: 0.6;">
+      </div>
+      <div class="custom-rule-row" style="margin-top: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex: 1;">
+          <label style="font-size: 13px; min-width: 50px;">Mode</label>
+          <select id="newRuleMode" style="min-width: 130px; padding: 6px 10px; font-size: 13px;">
+            <option value="invert">Invert</option>
+            <option value="colorShift">Color shift</option>
+            <option value="colorOverlay">Color overlay</option>
+            <option value="grayscale">Grayscale</option>
+            <option value="darken">Darken</option>
+            <option value="sepia">Sepia</option>
+            <option value="none">None (skip)</option>
+          </select>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; flex: 1;">
+          <label style="font-size: 13px; min-width: 60px;">Intensity</label>
+          <input type="range" id="newRuleIntensity" min="0" max="100" value="100" style="flex: 1; max-width: 120px;">
+          <code id="newRuleIntensityValue" style="min-width: 35px;">100%</code>
+        </div>
+        <button class="btn" id="addCustomRule">Add</button>
+      </div>
+    </div>
+    <div class="exceptions-list" id="customRulesList" style="margin-top: 15px;"></div>
   </div>
 
   <div class="section">
